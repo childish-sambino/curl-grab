@@ -17,14 +17,35 @@ const extensionDir = path.join(root, 'extension');
 const shotsDir = path.join(root, 'tmp', 'screenshots');
 mkdirSync(shotsDir, { recursive: true });
 
-const server = await startServer();
-const base = `http://localhost:${server.port}`;
+// README_SHOTS=1 serves the test site as app.example.com (and its tracker
+// as another site) at 2x, so the screenshots read like a real app.
+const readmeShots = process.env.README_SHOTS === '1';
+const APP_HOST = 'app.example.com';
+const OTHER_HOST = 'stats.example-analytics.com';
+const server = readmeShots
+  ? await startServer({ port: 8080, thirdParty: (p) => `http://${OTHER_HOST}:${p}` })
+  : await startServer();
+const base = readmeShots ? `http://${APP_HOST}:${server.port}` : `http://localhost:${server.port}`;
+const otherHost = readmeShots ? OTHER_HOST : '127.0.0.1';
+// Keeps the copied curls on the local server instead of the real example.com.
+const resolveFlag = readmeShots ? `--resolve ${APP_HOST}:${server.port}:127.0.0.1` : '';
 const profile = mkdtempSync(path.join(tmpdir(), 'curl-grab-e2e-'));
 
 const context = await chromium.launchPersistentContext(profile, {
   channel: 'chromium',
   headless: true,
-  args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
+  deviceScaleFactor: readmeShots ? 2 : 1,
+  args: [
+    `--disable-extensions-except=${extensionDir}`,
+    `--load-extension=${extensionDir}`,
+    ...(readmeShots
+      ? [
+          `--host-resolver-rules=MAP ${APP_HOST} 127.0.0.1, MAP ${OTHER_HOST} 127.0.0.1`,
+          // Clipboard reads need a secure origin; localhost is one, this isn't.
+          `--unsafely-treat-insecure-origin-as-secure=${base}`,
+        ]
+      : []),
+  ],
 });
 
 function withTimeout(promise, ms, what) {
@@ -64,8 +85,10 @@ try {
 
   async function openPopup(tabId, { dark = false } = {}) {
     const popup = await context.newPage();
-    await popup.setViewportSize({ width: 480, height: 600 });
+    // Dark emulation on top of a viewport override tiles 2x screenshots, so
+    // the dark page keeps the default viewport; the body is 480px wide either way.
     if (dark) await popup.emulateMedia({ colorScheme: 'dark' });
+    else await popup.setViewportSize({ width: 480, height: 600 });
     await popup.goto(`chrome-extension://${extensionId}/popup.html?tabId=${tabId}`);
     return popup;
   }
@@ -76,7 +99,10 @@ try {
 
   async function shot(popup, name) {
     // Chrome sizes the real popup to its content, so crop to the body.
-    await popup.locator('body').screenshot({ path: path.join(shotsDir, `${name}.png`) });
+    // Resizing the viewport before a shot tiles the image at 2x, so clip a
+    // full-page shot to the body instead.
+    const box = await popup.locator('body').boundingBox();
+    await popup.screenshot({ path: path.join(shotsDir, `${name}.png`), fullPage: true, clip: { x: 0, y: 0, width: 480, height: Math.ceil(box.height) } });
   }
 
   // Reads the browser clipboard from a focused page on the test site.
@@ -89,7 +115,7 @@ try {
   // Async on purpose: a sync exec would block the event loop the test server runs on.
   async function runCurl(curl) {
     const before = server.seen.length;
-    await promisify(execFile)('bash', ['-c', `${curl} --silent --show-error --fail --max-time 5 --output /dev/null`], { timeout: 10_000 });
+    await promisify(execFile)('bash', ['-c', `${curl} ${resolveFlag} --silent --show-error --fail --max-time 5 --output /dev/null`], { timeout: 10_000 });
     return server.seen.slice(before);
   }
 
@@ -120,7 +146,7 @@ try {
     await popup.waitForFunction(() => /\/api\/orders\/42'/.test(document.querySelector('#band.copied #band-curl span')?.textContent ?? ''));
     await shot(popup, '2-copied');
     const curl = await clipboard(app.page);
-    assert.match(curl, /^curl 'http:\/\/localhost:\d+\/api\/orders\/42'/);
+    assert.ok(curl.startsWith(`curl '${base}/api/orders/42'`), curl);
     assert.match(curl, /-b 'session=sess-abc123'/);
     const [hit] = await runCurl(curl);
     assert.equal(hit.url, '/api/orders/42');
@@ -157,7 +183,7 @@ try {
     await popup.bringToFront();
     await popup.click('#more');
     const hosts = await popup.$$eval('#list li .host', (els) => els.map((e) => e.textContent));
-    assert.ok(hosts.some((h) => h.startsWith('127.0.0.1')), 'the 127.0.0.1 beacon should be listed');
+    assert.ok(hosts.some((h) => h.startsWith(otherHost)), 'the other-site beacon should be listed');
     const paths = await popup.$$eval('#list li .path', (els) => els.map((e) => e.textContent));
     assert.ok(paths.includes('/img/logo.png'));
     await shot(popup, '4-everything');
@@ -212,7 +238,8 @@ try {
     await p.waitForFunction(() => /only page or API request to this site/i.test(document.getElementById('band').textContent), null, { timeout: 30_000 });
     await shot(p, '6-only');
     const curl = await clipboard(report.page);
-    assert.match(curl, /^curl 'http:\/\/localhost:\d+\/report'/);
+    assert.ok(curl.startsWith(`curl '${base}/report'`), curl);
+    await Promise.all([p.close(), report.page.close()]);
   });
 
   await step('a page that came from a form records instead of resubmitting it', async () => {
@@ -236,6 +263,7 @@ try {
     await new Promise((r) => setTimeout(r, 1500));
     assert.equal(posts(), 1, 'a POST result reached by an anchor must not be resubmitted');
     await again.click('#record');
+    await Promise.all([p.close(), again.close(), form.page.close()]);
   });
 
   await step('a GET search form still reloads and captures normally', async () => {
@@ -246,12 +274,14 @@ try {
     await p.waitForSelector('body[data-status="done"]', { timeout: 30_000 });
     assert.equal(gets(), 2, 'the reload should have fetched the results page again');
     assert.match(await p.textContent('#band'), /only page or API request/i);
+    await Promise.all([p.close(), search.page.close()]);
   });
 
   await step('dark mode renders', async () => {
     const p = await openPopup(app.tabId, { dark: true });
     await waitDone(p);
     await shot(p, '7-dark');
+    await p.close();
   });
 
   await step('a chrome:// page shows a clear error', async () => {
@@ -265,6 +295,7 @@ try {
     const p = await openPopup(tabId);
     await p.waitForSelector('#band.error', { timeout: 10_000 });
     await shot(p, '8-error');
+    await Promise.all([p.close(), page.close()]);
   });
   await step('after the tab navigates, the popup captures the new page instead of reusing the old capture', async () => {
     await app.page.goto(`${base}/report`);

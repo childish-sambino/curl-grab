@@ -1,5 +1,13 @@
 # curl-grab
 
+| Pick a request | Copied, and remembered for the site |
+|---|---|
+| <img src="docs/pick.png" width="400" /> | <img src="docs/copied.png" width="400" /> |
+
+| Recording clicks | Hidden requests, grouped |
+|---|---|
+| <img src="docs/recording.png" width="400" /> | <img src="docs/hidden.png" width="400" /> |
+
 A Chrome extension that copies a page's requests as curl in one click, without opening DevTools.
 
 Click the icon (or press Option+Shift+C). It reloads the tab, captures the requests the way DevTools does, and copies one as a curl command:
@@ -28,6 +36,8 @@ It uses Chrome's `debugger` permission to see full request headers, the same sou
 2. Click **Load unpacked** and choose the `extension/` folder.
 3. Pin the extension. To change the shortcut, go to `chrome://extensions/shortcuts`.
 
+To update, `git pull`, then click the reload arrow on curl-grab's card in `chrome://extensions`. Chrome doesn't update unpacked extensions on its own.
+
 Chrome 118 or newer.
 
 ## Development
@@ -38,5 +48,7 @@ npm install       # Playwright, for the end-to-end run
 npx playwright install chromium
 npm run e2e       # drives the extension against a local site, runs the copied curls, saves screenshots to tmp/screenshots/
 ```
+
+`npm run screenshots` reruns the end-to-end tests with the test site served as `app.example.com` and copies the README images into `docs/`.
 
 The end-to-end run uses headless Chromium, so its clipboard is the browser's own and your system clipboard isn't touched.

@@ -8,7 +8,8 @@ const PNG = Buffer.from(
   'base64',
 );
 
-export function startServer() {
+// thirdParty is the origin pages use for their "other site" requests.
+export function startServer({ port = 0, thirdParty = (p) => `http://127.0.0.1:${p}` } = {}) {
   const seen = [];
 
   const server = http.createServer((req, res) => {
@@ -16,20 +17,20 @@ export function startServer() {
     req.on('data', (chunk) => { body += chunk; });
     req.on('end', () => {
       seen.push({ method: req.method, url: req.url, headers: req.headers, body });
-      route(req, res, server.address().port);
+      route(req, res, thirdParty(server.address().port));
     });
   });
 
   return new Promise((resolve) => {
     // No host: listens on both localhost and 127.0.0.1, which the page
     // treats as two different sites.
-    server.listen(0, () => {
+    server.listen(port, () => {
       resolve({ port: server.address().port, seen, close: () => server.close() });
     });
   });
 }
 
-function route(req, res, port) {
+function route(req, res, other) {
   const url = new URL(req.url, 'http://localhost');
   const json = (obj, status = 200) => {
     res.writeHead(status, { 'content-type': 'application/json', 'access-control-allow-origin': '*' });
@@ -42,12 +43,12 @@ function route(req, res, port) {
         'content-type': 'text/html',
         'set-cookie': 'session=sess-abc123; Path=/; HttpOnly',
       });
-      res.end(appPage(port));
+      res.end(appPage(other));
       return;
     case '/report':
       res.writeHead(200, { 'content-type': 'text/html' });
       res.end(`<!doctype html><link rel="stylesheet" href="/static/report.css"><h1>Quarterly report</h1>
-<img src="/img/chart.png"><script src="http://127.0.0.1:${port}/static/tracker.js"></script>`);
+<img src="/img/chart.png"><script src="${other}/static/tracker.js"></script>`);
       return;
     case '/static/app.css':
     case '/static/report.css':
@@ -107,7 +108,7 @@ function route(req, res, port) {
   }
 }
 
-function appPage(port) {
+function appPage(other) {
   return `<!doctype html>
 <html><head><title>Orders</title><link rel="stylesheet" href="/static/app.css"></head>
 <body>
@@ -121,7 +122,7 @@ function appPage(port) {
   fetch('/api/orders/42/items?page=1');
   fetch('/api/list');
   fetch('/api/events', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event: 'view', order: 42 }) });
-  fetch('http://127.0.0.1:${port}/collect?v=2&en=page_view', { mode: 'no-cors' });
+  fetch('${other}/collect?v=2&en=page_view', { mode: 'no-cors' });
   document.getElementById('note').onclick = () => fetch('/api/orders/42/notes', {
     method: 'POST',
     headers: { ...auth, 'content-type': 'application/json' },

@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/",
-    "e2e": "node e2e/run.js"
+    "e2e": "node e2e/run.js",
+    "screenshots": "README_SHOTS=1 node e2e/run.js && mkdir -p docs && cp tmp/screenshots/1-pick.png docs/pick.png && cp tmp/screenshots/3-remembered.png docs/copied.png && cp tmp/screenshots/5-recording.png docs/recording.png && cp tmp/screenshots/4-everything.png docs/hidden.png"
   },
   "devDependencies": {
     "playwright": "^1.65.2"
