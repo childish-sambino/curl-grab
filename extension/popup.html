@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>curl-grab</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <span id="site" class="site">This page</span>
+    <span id="status" class="status"></span>
+  </header>
+
+  <!-- The clipboard line: what's on the clipboard (solid) or what Enter
+       would copy (dashed), as the command itself. -->
+  <section id="band" class="band" aria-live="polite" hidden>
+    <div class="band-head">
+      <span id="band-mark" class="band-mark" aria-hidden="true"></span>
+      <strong id="band-title"></strong>
+      <span id="band-reason" class="band-reason"></span>
+      <button id="forget" class="link" type="button" hidden>Forget pick</button>
+    </div>
+    <pre id="band-curl" class="band-curl" hidden></pre>
+    <div id="band-foot" class="band-foot" hidden>
+      <label class="switch">
+        <input id="strip" type="checkbox" role="switch">
+        <span>Leave out cookies</span>
+      </label>
+      <span id="band-facts" class="band-facts"></span>
+    </div>
+  </section>
+
+  <div class="search">
+    <input id="filter" type="search" placeholder="Filter, e.g. POST orders…" autocomplete="off" spellcheck="false" autofocus aria-label="Filter requests" aria-controls="list">
+  </div>
+
+  <ul id="list" class="list" role="listbox" aria-label="Captured requests"></ul>
+  <div id="empty" class="empty" hidden></div>
+  <button id="more" class="more" type="button" hidden></button>
+
+  <footer>
+    <div class="actions">
+      <button id="capture" type="button">Reload &amp; capture</button>
+      <button id="record" type="button">Record clicks</button>
+    </div>
+    <span class="keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>⏎</kbd> copy</span>
+  </footer>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "curl-grab",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome extension that copies a page's requests as curl in one click.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/",
+    "e2e": "node e2e/run.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.2"
+  }
+}
